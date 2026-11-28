@@ -1,0 +1,40 @@
+:root { --ink:#15273c; --muted:#536679; --paper:#f0f5f8; --line:#dce6ed; --accent:#0b756d; }
+.gradio-container {
+  background:var(--paper) !important; color:var(--ink); min-height:100vh;
+  max-width:none !important; padding:0 !important;
+  --body-background-fill:var(--paper); --body-text-color:var(--ink);
+  --background-fill-primary:#fff; --background-fill-secondary:#f5f8fa;
+  --block-background-fill:#fff; --block-border-color:var(--line);
+  --block-label-text-color:var(--muted);
+}
+.gradio-container footer { display:none !important; }
+#app-header { padding:0 !important; }
+.app-header { background:#14283e; color:#fff; padding:20px max(24px,calc((100% - 1180px)/2)); }
+.app-header > div { display:flex; align-items:center; gap:14px; }
+.app-header h1 { font-size:24px; line-height:1.2; font-weight:720; margin:0; color:#fff; letter-spacing:-.025em; }
+.app-mark { width:30px; height:30px; border-radius:8px; background:#21b7aa; position:relative; flex:none; }
+.app-mark::after { content:""; position:absolute; inset:7px; border:2px solid #fff; border-radius:8px 5px 8px 5px; transform:rotate(-12deg); }
+#workspace { max-width:1228px; padding:0 24px; margin:0 auto; }
+.project-label { color:var(--muted); text-align:center; letter-spacing:.13em; font-size:11px; font-weight:750; padding:18px 0 6px; }
+.project-label span { color:var(--accent); padding:0 3px; }
+#work-grid { gap:18px; align-items:stretch; }
+.work-card { background:#fff; border:1px solid var(--line); border-radius:15px; padding:20px; box-shadow:0 6px 22px #14283e08; }
+.work-card h2 { font-size:22px; line-height:1.25; letter-spacing:-.03em; margin:0 0 4px; color:var(--ink); }
+.scan-row { align-items:center; }
+.scan-row button { max-width:100px; }
+.scan-row p { color:var(--muted); font-size:12px; }
+#run-button { color:#fff; background:#0b756d; border-color:#0b756d; min-height:45px; }
+#run-button:hover { background:#095f59; border-color:#095f59; }
+.result-row { align-items:center; }
+#result-status p { color:var(--muted); font-size:13px; }
+#mask-download-slot { flex:0 0 auto; width:auto; }
+.mask-download { display:inline-block; border:1px solid var(--line); border-radius:8px; padding:7px 13px;
+  color:var(--accent) !important; font-size:13px; font-weight:700; text-decoration:none !important; }
+.mask-download:hover { background:#eaf8f5; }
+.research-note { text-align:center; color:var(--muted); font-size:12px; padding:10px 0 18px; }
+@media (max-width:700px) {
+  #workspace { padding:0 12px; }
+  .app-header { padding:17px 14px; }
+  .app-header h1 { font-size:20px; }
+  .work-card { padding:14px; min-width:0 !important; }
+}

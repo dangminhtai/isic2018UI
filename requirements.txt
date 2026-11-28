@@ -1,0 +1,7 @@
+gradio==6.32.0
+torch>=2.8,<2.12
+torchvision>=0.23,<0.27
+numpy>=2,<3
+opencv-python-headless>=4.10,<6
+Pillow>=10
+tqdm>=4.66

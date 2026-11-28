@@ -1,0 +1,6 @@
+__pycache__/
+.venv/
+model/**/*.pt
+model/**/*.pth
+model/**/*.ts
+model/**/*.torchscript
