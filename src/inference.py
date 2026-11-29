@@ -24,9 +24,8 @@ STD = np.array([.229, .224, .225], dtype=np.float32)
 def discover(root):
     root = Path(root)
     return {
-        f'{group}/{path.name}': path
-        for group in GROUPS
-        for path in sorted((root / group).glob('*'))
+        path.relative_to(root).as_posix(): path
+        for path in sorted(root.rglob('*'))
         if path.is_file() and path.suffix.lower() in EXTENSIONS
     }
 
@@ -35,8 +34,19 @@ def metadata_path(path):
     sidecar = path.with_suffix('.json')
     if sidecar.is_file():
         return sidecar
+    config = path.parent / 'config.json'
+    if config.is_file():
+        return config
     result = path.parent / 'result.json'
-    return result if result.is_file() and path.stem == 'inference' else None
+    return result if path.stem == 'inference' and result.is_file() else None
+
+
+def read_metadata(path):
+    info = metadata_path(path)
+    metadata = json.loads(info.read_text(encoding='utf-8')) if info else {}
+    if not isinstance(metadata, dict):
+        raise ValueError('Metadata JSON phải là object.')
+    return metadata
 
 
 def fingerprint(path):
@@ -44,9 +54,13 @@ def fingerprint(path):
     return info.st_mtime_ns, info.st_size
 
 
-def load_model(path):
+def load_model(path, device='auto'):
+    if device not in {'auto', 'cpu', 'cuda'}:
+        raise ValueError('Thiết bị phải là CPU hoặc GPU.')
+    if device == 'cuda' and not torch.cuda.is_available():
+        raise ValueError('GPU chưa sẵn sàng.')
     info = metadata_path(path)
-    return _load_model(path, fingerprint(path), info, fingerprint(info) if info else None)
+    return _load_model(path, fingerprint(path), info, fingerprint(info) if info else None, device)
 
 
 def torchscript_file(path):
@@ -91,22 +105,28 @@ class Model:
     preprocess: str
     dtype: torch.dtype
     output: str
+    device: torch.device
 
 
 @lru_cache(maxsize=2)
-def _load_model(path, file_version, sidecar, sidecar_version):
+def _load_model(path, file_version, sidecar, sidecar_version, requested_device):
     metadata = json.loads(sidecar.read_text(encoding='utf-8')) if sidecar else {}
     if not isinstance(metadata, dict):
         raise ValueError('Metadata JSON phải là object.')
     scripted = torchscript_file(path)
     config = {}
+    cpu_only = False
     if scripted:
         engine = metadata.get('backend')
         if engine in {'x86', 'fbgemm', 'qnnpack', 'onednn'}:
+            cpu_only = True
             if engine not in torch.backends.quantized.supported_engines:
                 raise ValueError(f'CPU hiện tại thiếu backend {engine}.')
             torch.backends.quantized.engine = engine
         model = torch.jit.load(str(path), map_location='cpu')
+        cpu_only = cpu_only or any(
+            name.startswith('quantized::') for name in torch.jit.export_opnames(model)
+        )
     else:
         weights, state = checkpoint_weights(path)
         config = state.get('config', {})
@@ -129,15 +149,21 @@ def _load_model(path, file_version, sidecar, sidecar_version):
     threshold = float(metadata.get('threshold', metadata.get('selected_threshold', .5)))
     preprocess = metadata.get('preprocess', 'adaptive')
     output = metadata.get('output', 'logits')
-    if not 32 <= image_size <= 1024 or not 0 < threshold < 1:
+    if not 32 <= image_size <= 1024 or not 0 <= threshold <= 1:
         raise ValueError('Kiểm tra image_size hoặc threshold trong metadata.')
     if preprocess not in {'adaptive', 'imagenet'} or output not in {'logits', 'probabilities'}:
         raise ValueError('Giá trị preprocess hoặc output trong metadata chưa được hỗ trợ.')
     dtype = next((p.dtype for p in model.parameters() if p.is_floating_point()), torch.float32)
-    if not scripted:
+    if requested_device == 'cuda' and cpu_only:
+        raise ValueError('Model này chỉ hỗ trợ CPU.')
+    use_cuda = requested_device != 'cpu' and torch.cuda.is_available() and not cpu_only
+    device = torch.device('cuda:0' if use_cuda else 'cpu')
+    # Preserve FP16 on CUDA; CPU uses FP32 to avoid slow FP16 execution.
+    if not scripted or (device.type == 'cpu' and dtype == torch.float16):
         dtype = torch.float32
         model.float()
-    return Model(model.eval(), image_size, threshold, preprocess, dtype, output)
+    model.to(device)
+    return Model(model.eval(), image_size, threshold, preprocess, dtype, output, device)
 
 
 def prepare_image(rgb, size, preprocess):
@@ -150,12 +176,19 @@ def prepare_image(rgb, size, preprocess):
 
 
 @torch.inference_mode()
-def segment(image, model):
+def segment(image, model, threshold=None):
+    threshold = model.threshold if threshold is None else float(threshold)
+    if not 0 <= threshold <= 1:
+        raise ValueError('Ngưỡng phải nằm trong khoảng từ 0 đến 1.')
     original = ImageOps.exif_transpose(image).convert('RGB')
     rgb = np.asarray(original)
-    x = prepare_image(rgb, model.image_size, model.preprocess).to(dtype=model.dtype)
+    x = prepare_image(rgb, model.image_size, model.preprocess).to(device=model.device, dtype=model.dtype)
+    if model.device.type == 'cuda':
+        torch.cuda.synchronize(model.device)
     start = perf_counter()
     output = model.network(x)
+    if model.device.type == 'cuda':
+        torch.cuda.synchronize(model.device)
     elapsed_ms = (perf_counter() - start) * 1000
     if isinstance(output, Mapping):
         output = output.get('out', output.get('logits'))
@@ -164,7 +197,7 @@ def segment(image, model):
     if not torch.isfinite(output).all():
         raise ValueError('Model trả về giá trị NaN hoặc Inf.')
     probs = output.float().sigmoid() if model.output == 'logits' else output.float()
-    mask = (probs[0, 0].numpy() >= model.threshold).astype(np.uint8) * 255
+    mask = (probs[0, 0].cpu().numpy() >= threshold).astype(np.uint8) * 255
     mask = cv2.resize(mask, original.size, interpolation=cv2.INTER_NEAREST)
     selected = mask > 0
     overlay = rgb.copy()

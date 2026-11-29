@@ -23,6 +23,10 @@
 .scan-row { align-items:center; }
 .scan-row button { max-width:100px; }
 .scan-row p { color:var(--muted); font-size:12px; }
+#device-controls { gap:8px; }
+#device-controls button { min-height:36px; }
+#device-controls button:disabled { opacity:.4; cursor:not-allowed; }
+#threshold-control { margin-top:2px; }
 #run-button { color:#fff; background:#0b756d; border-color:#0b756d; min-height:45px; }
 #run-button:hover { background:#095f59; border-color:#095f59; }
 .result-row { align-items:center; }

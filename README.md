@@ -8,42 +8,51 @@ app_file: app.py
 
 # Demo phân đoạn tổn thương da
 
-App Gradio chạy inference CPU với U-Net EfficientNet-B3 của notebook ISIC 2018. Giao diện cho tải ảnh, chọn model, kéo so sánh ảnh gốc với ảnh phủ mask và tải mask nhị phân PNG đúng kích thước ảnh gốc. Thời gian hiển thị đo riêng lần chạy forward trên CPU. Dung lượng hiển thị là kích thước file trên đĩa, nên checkpoint có optimizer có thể lớn hơn artifact inference.
+App Gradio chạy inference với U-Net EfficientNet-B3 của notebook ISIC 2018. Người dùng chọn CPU hoặc GPU bằng hai nút; mặc định CPU, GPU bị mờ khi PyTorch chưa nhận CUDA hoặc cấu hình model chỉ hỗ trợ CPU. Thanh ngưỡng 0–1 lấy mặc định từ config của model và có thể chỉnh trước khi chạy. Bấm chạy khi chưa tải ảnh không phát thông báo lỗi. Giao diện cho tải ảnh, kéo so sánh ảnh gốc với ảnh phủ mask và tải mask nhị phân PNG đúng kích thước ảnh gốc. Thời gian hiển thị đo riêng forward trên thiết bị đang dùng, có đồng bộ CUDA để tính cả thời gian GPU thực thi. Dung lượng hiển thị là kích thước file trên đĩa.
 
 ## Chạy trên Windows PowerShell
 
-Mở PowerShell tại thư mục đã giải nén. Dùng Python 3.11 hoặc 3.12.
+Máy hiện tại đã cài môi trường CUDA: **nhấp đúp `run.bat` trong Explorer** để mở app. Giữ cửa sổ lệnh mở và truy cập URL local được in trong cửa sổ. File `.ps1` dành cho chạy từ PowerShell, không nhấp đúp trong Explorer.
+
+Mở PowerShell tại thư mục project. Dùng Python 3.12. Với máy NVIDIA, cài PyTorch CUDA theo [hướng dẫn chính thức của PyTorch](https://pytorch.org/get-started/previous-versions/). Cấu hình dưới dùng Torch 2.11.0 + torchvision 0.26.0, CUDA 12.8. Môi trường được đặt trên ổ C (ổ F hiện ít dung lượng), tách khỏi Python global:
 
 ```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python -m pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cpu
-.\.venv\Scripts\python -m pip install -r requirements.txt
-.\.venv\Scripts\python app.py
+py -3.12 -m venv --system-site-packages "$env:LOCALAPPDATA\ISIC_Deploy\.venv"
+& "$env:LOCALAPPDATA\ISIC_Deploy\.venv\Scripts\python.exe" -m pip install torch==2.11.0 torchvision==0.26.0 --index-url https://download.pytorch.org/whl/cu128
+& "$env:LOCALAPPDATA\ISIC_Deploy\.venv\Scripts\python.exe" -m pip install -r requirements.txt
+& "$env:LOCALAPPDATA\ISIC_Deploy\.venv\Scripts\python.exe" -c "import torch; print(torch.__version__, torch.cuda.is_available()); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU')"
+.\run.bat
 ```
 
-Mở [http://127.0.0.1:7860](http://127.0.0.1:7860). Trên Linux, dùng `python3 -m venv .venv` và thay đường dẫn lệnh Python bằng `.venv/bin/python`.
+Môi trường local hiện dùng lại các dependency có sẵn qua `--system-site-packages`, với Torch/torchvision CUDA cài riêng trong venv. Mở [http://127.0.0.1:7860](http://127.0.0.1:7860). Những lần sau nhấp đúp `run.bat` hoặc gõ `.\run.bat` trong PowerShell. Chạy `python app.py` bằng Python global cũ vẫn dùng bản Torch CPU và GPU bị mờ. Máy chỉ dùng CPU có thể thay index `cu128` bằng `cpu`. Trên Linux, dùng `python3 -m venv .venv`, cài bằng `.venv/bin/python` rồi chạy `.venv/bin/python app.py`.
 
 ## Thêm model
 
 ```text
 model/
+  UNet_EfficientNetB3/
+    inference.ts
+    config.json
+    result.json
   origin/
-    best.pt
+    UNet_EfficientNetB3.pt
   optimize/
-    best.pt
+    UNet_EfficientNetB3.pt
 ```
 
-Giữ cả hai tên `best.pt` hoặc dùng tên `UNet_EfficientNetB3.pt`. App tự phân biệt theo thư mục. Nếu đang mở app, bấm **Quét lại** sau khi copy xong. Chỉ chép file model do mày hoặc người làm cùng tạo. TorchScript là artifact có mã thực thi khi được nạp.
+App quét file `.pt`, `.pth`, `.ts`, `.torchscript` trong `model/` và các thư mục con. Model hiện tại dùng `model/UNet_EfficientNetB3/inference.ts`, nạp trực tiếp bằng TorchScript. `config.json` cạnh file chứa ngưỡng đã tune `0.4199999272823334`, lấy từ `result.json` (thanh ngưỡng hiển thị khoảng `0,42`). Chọn model khác sẽ đặt lại thanh ngưỡng theo config của model đó. CUDA giữ FP16 của artifact; CPU chuyển trọng số FP16 sang FP32 trong RAM để tăng tốc. File model trên đĩa không đổi. Đổi precision hoặc thiết bị có thể làm mask khác nhẹ ở vùng sát ngưỡng, chưa đánh giá lại Dice/IoU trên tập validation.
+
+Mặc định dùng đầu vào 256×256, adaptive preprocessing + ImageNet normalization và output logits (áp dụng sigmoid). `result.json` hiện tại không khai báo image_size/preprocess; chưa xác nhận các giá trị mặc định này khớp pipeline lúc đánh giá. Nếu đang mở app, khởi động lại sau khi cập nhật code; bấm **Quét lại** sau khi thêm file. Chỉ chép file model do mày hoặc người làm cùng tạo. TorchScript là artifact có mã thực thi khi được nạp.
 
 | File | Cách dùng |
 |---|---|
-| `best.pt` từ notebook gốc | Bỏ vào `origin/`. App đọc trọng số từ trường `model`, dựng lại U-Net EfficientNet-B3 và dùng adaptive preprocessing + ImageNet normalization như notebook gốc. Mặc định đầu vào 256×256, sigmoid và ngưỡng 0,5. |
-| `best.pt` cùng kiến trúc gốc | Bỏ vào `optimize/`. Hỗ trợ checkpoint PyTorch có `model`, `state_dict`, `model_state_dict` hoặc state_dict trực tiếp. |
+| `UNet_EfficientNetB3.pt` từ notebook gốc | Bỏ vào `origin/`. App đọc trọng số từ trường `model`, dựng lại U-Net EfficientNet-B3 và dùng adaptive preprocessing + ImageNet normalization như notebook gốc. Mặc định đầu vào 256×256, sigmoid và ngưỡng 0,5. |
+| `UNet_EfficientNetB3.pt` cùng kiến trúc gốc | Bỏ vào `optimize/`. Hỗ trợ checkpoint PyTorch có `model`, `state_dict`, `model_state_dict` hoặc state_dict trực tiếp. |
 | `student.pt` từ bộ thí nghiệm nén | Bỏ vào `optimize/`. App dựng lại kiến trúc nếu checkpoint có `arch` và `recipe` theo bộ thí nghiệm. |
-| `inference.ts` do E9 xuất | Bỏ vào `optimize/`, chép thêm `result.json` từ cùng thư mục export để app dùng threshold và backend của variant. |
+| `inference.ts` | Bỏ vào `model/UNet_EfficientNetB3/` hoặc thư mục con khác trong `model/`. Chép kèm `config.json` có trường `threshold`; nếu thiếu config thì app đọc `result.json`, cuối cùng mặc định là 0,5. |
 | Model dùng kiến trúc khác | Export TorchScript từ notebook tạo model, với input tensor `[1,3,H,W]` và output một kênh `[1,1,H,W]`. Đặt thông tin tiền xử lý cạnh file nếu khác mặc định. |
 
-Tên file JSON phải trùng tên model, chẳng hạn `model/optimize/best.json` cho `model/optimize/best.pt`. Trường hợp `inference.ts` cũng tự đọc `result.json` nếu không có `inference.json`. Ví dụ với model nhận ảnh resize + ImageNet normalization, bỏ adaptive preprocessing:
+Thứ tự ưu tiên metadata: JSON trùng tên model (ví dụ `inference.json`) → `config.json` cùng thư mục → `result.json` (cho `inference.ts`) → mặc định. Mỗi model trong một thư mục riêng có thể dùng `config.json` riêng. Ví dụ với model nhận ảnh resize + ImageNet normalization, bỏ adaptive preprocessing:
 
 ```json
 {
@@ -54,7 +63,11 @@ Tên file JSON phải trùng tên model, chẳng hạn `model/optimize/best.json
 }
 ```
 
-Dùng `"output": "probabilities"` nếu model đã có sigmoid. Nếu `best.pt` là state_dict của B0 theo cùng bộ source, có thể thêm `"arch": "b0"`. Model có mean/std khác ImageNet hoặc pipeline tùy chỉnh cần sửa `prepare_image()` trong `src/inference.py` theo notebook train. Đuôi `.pt` tự nó không cho biết kiến trúc hoặc yêu cầu tiền xử lý.
+Dùng `"output": "probabilities"` nếu model đã có sigmoid. Nếu file `.pt` là state_dict của B0 theo cùng bộ source, có thể thêm `"arch": "b0"`. Model có mean/std khác ImageNet hoặc pipeline tùy chỉnh cần sửa `prepare_image()` trong `src/inference.py` theo notebook train. Đuôi `.pt` tự nó không cho biết kiến trúc hoặc yêu cầu tiền xử lý.
+
+## Thời gian inference
+
+Latency `20,54 ms` trong `result.json` được đo với FP16 trên GPU Tesla T4, batch 1, warm-up 20 lượt và đo 60 lượt. App đo riêng forward trên thiết bị đang dùng; thời gian chờ trên giao diện còn gồm nạp/JIT và khởi tạo CUDA ở lượt đầu, tiền xử lý, hậu xử lý, mã hóa ảnh, hàng đợi và truyền dữ liệu. Không so trực tiếp latency GPU đã warm-up với thời gian từ lúc bấm nút đến lúc hiện kết quả. Xem kiểm tra local tại [INFERENCE_CHECKS.md](INFERENCE_CHECKS.md).
 
 ## Hugging Face Spaces
 
