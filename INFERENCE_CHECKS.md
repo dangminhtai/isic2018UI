@@ -1,5 +1,36 @@
 # Kiểm tra inference — 2026-11-29
 
+## Tối ưu warm-up GPU
+
+- Đã thêm worker GPU duy nhất cho chuẩn bị model và inference để giữ cùng thread thực thi. Chọn GPU nạp model và chạy 3 forward warm-up với tensor 256×256 đúng dtype trong inference_mode; vẫn giữ tối ưu JIT.
+- PASS: chuẩn bị lần đầu 4462 ms. Trên 3 ảnh mẫu mới, forward lần đầu/lặp tương ứng 7,89/7,81; 7,55/8,15; 9,55/8,66 ms. Mask lần đầu và lặp giống nhau tuyệt đối trên mỗi ảnh.
+- PASS: callback GPU trả ảnh đúng kích thước, trạng thái GPU; CPU và bấm chạy khi chưa có ảnh vẫn hoạt động.
+- Chi phí khởi động chuyển sang lúc chọn GPU; không biến mất. Đây là số đo local ngắn, không phải cam kết latency mọi máy. Chưa đo lại trình duyệt sau sửa.
+
+## Tách nguyên nhân chậm GPU qua nút Chạy
+
+Thử server Gradio thật, chọn GPU qua API của nút GPU rồi gọi `/predict` theo A/A/A/B/B/B/C/C/C. Ghi thread ID, object ID của model, cache miss và thời gian forward ngay trong callback.
+
+- CONFIRMED: cả 9 request chạy cùng thread 8732 và cùng object model; đúng 1 cache miss ở lượt đầu. Cache model không bị mất khi đổi ảnh.
+- Forward A: 8906,03 / 2551,16 / 34,74 ms. B mới: 34,54 / 34,19 / 70,64 ms. C mới: 34,52 / 34,86 / 34,71 ms.
+- Thời gian callback sau khi nóng khoảng 129–327 ms. API client wall time khoảng 3,6–4,0 giây trong môi trường thử dù callback đã nhanh; chưa tách chi tiết upload, polling và tải file client. Không gán thời gian API client đó cho GPU.
+
+Phép thử tách JIT trong một tiến trình khác, cùng một tensor ảnh FP16 CUDA 256×256; mỗi hàng nạp một TorchScript model mới. Chỉ đổi context `torch.jit.optimized_execution(True/False)`, không sửa file model hoặc source chạy app.
+
+| Cấu hình | Năm forward liên tiếp (ms) |
+|---|---|
+| Mặc định, model mới 1 | 3159,07 / 964,87 / 7,61 / 7,55 / 7,35 |
+| Tắt JIT optimization, model mới 1 | 41,50 / 12,01 / 8,26 / 8,18 / 7,80 |
+| Mặc định, model mới 2 | 279,25 / 937,51 / 25,13 / 25,37 / 25,21 |
+| Tắt JIT optimization, model mới 2 | 47,02 / 26,89 / 26,85 / 27,16 / 26,97 |
+
+- CONFIRMED: bật tối ưu executor TorchScript tạo thêm độ trễ lớn ở hai forward đầu; context tắt tối ưu loại bỏ mức chậm đó trong thử nghiệm. Kết hợp CUDA/cuDNN khởi tạo lần đầu có thể làm lượt đầu cao hơn; chưa tách từng cơ chế nội bộ.
+- Source hiện tại nạp model lười trong `predict()`, loader trả model ngay sau `.to(device)` và chưa warm-up trước khi người dùng chạy ảnh.
+- Chưa đổi production sang tắt JIT: output xác suất khác tối đa 0,00360, mask ở threshold 0,42 khác 0,0763% pixel trên một ảnh mẫu. Không kết luận chất lượng tương đương trên validation.
+- Hướng xử lý ưu tiên: chuẩn bị và warm-up model bằng cùng shape/dtype/device/inference mode trước lượt phân đoạn người dùng, giữ nguyên đường thực thi đã tối ưu. Cần đo và kiểm tra riêng nếu triển khai.
+- Nguồn đối chiếu: https://github.com/pytorch/pytorch/blob/v2.11.0/torch/jit/_fuser.py (`optimized_execution`) và source cuDNN convolution cùng phiên bản (`Conv_v8.cpp`). Các số đo trên là thực nghiệm local.
+- Log JSON: `%LOCALAPPDATA%\ISIC_Deploy\gradio-gpu-profile.json`, `%LOCALAPPDATA%\ISIC_Deploy\jit-ablation.json`.
+
 ## Chẩn đoán lần đầu của một ảnh
 
 Đo trực tiếp callback thật trên RTX 3050 Ti, CUDA FP16, 2 CPU threads, threshold 0,42. Thứ tự ảnh A/A/A/B/B/A/C/C/B, model giữ nguyên. B và C là ảnh mới sau khi A đã chạy. Bọc timing các hàm bằng monkeypatch trong tiến trình thử, không sửa luồng xử lý production. Có đo thêm postprocess ImageSlider/Image của Gradio, cache ảnh nằm trong thư mục tạm riêng.

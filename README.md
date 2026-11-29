@@ -67,6 +67,8 @@ Dùng `"output": "probabilities"` nếu model đã có sigmoid. Nếu file `.pt`
 
 ## Thời gian inference
 
+Khi chọn GPU lần đầu, app chuẩn bị model và warm-up 3 lượt; nút có thể cần vài giây trước khi chuyển sang trạng thái được chọn. Những lần phân đoạn tiếp theo dùng cùng worker GPU và model đã chuẩn bị. Khởi động lại app hoặc nạp model khác có thể cần chuẩn bị lại.
+
 Latency `20,54 ms` trong `result.json` được đo với FP16 trên GPU Tesla T4, batch 1, warm-up 20 lượt và đo 60 lượt. App đo riêng forward trên thiết bị đang dùng; thời gian chờ trên giao diện còn gồm nạp/JIT và khởi tạo CUDA ở lượt đầu, tiền xử lý, hậu xử lý, mã hóa ảnh, hàng đợi và truyền dữ liệu. Không so trực tiếp latency GPU đã warm-up với thời gian từ lúc bấm nút đến lúc hiện kết quả. Xem kiểm tra local tại [INFERENCE_CHECKS.md](INFERENCE_CHECKS.md).
 
 ## Hugging Face Spaces

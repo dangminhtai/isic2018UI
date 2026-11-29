@@ -1,6 +1,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from time import perf_counter
 import json
@@ -19,6 +20,11 @@ GROUPS = {'origin': 'Model gốc', 'optimize': 'Model tối ưu'}
 EXTENSIONS = {'.pt', '.pth', '.ts', '.torchscript'}
 MEAN = np.array([.485, .456, .406], dtype=np.float32)
 STD = np.array([.229, .224, .225], dtype=np.float32)
+GPU_WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix='isic-gpu')
+
+
+def prepare_gpu(path):
+    return GPU_WORKER.submit(load_model, path, 'cuda').result()
 
 
 def discover(root):
@@ -163,7 +169,21 @@ def _load_model(path, file_version, sidecar, sidecar_version, requested_device):
         dtype = torch.float32
         model.float()
     model.to(device)
+    model.eval()
+    if device.type == 'cuda':
+        with torch.inference_mode():
+            sample = torch.zeros(1, 3, image_size, image_size, device=device, dtype=dtype)
+            for _ in range(3):
+                model(sample)
+            torch.cuda.synchronize(device)
     return Model(model.eval(), image_size, threshold, preprocess, dtype, output, device)
+
+
+def segment_on_gpu(image, path, threshold=None):
+    def run():
+        model = load_model(path, 'cuda')
+        return model, segment(image, model, threshold)
+    return GPU_WORKER.submit(run).result()
 
 
 def prepare_image(rgb, size, preprocess):

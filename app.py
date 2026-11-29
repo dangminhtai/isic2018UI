@@ -6,7 +6,7 @@ import os
 import gradio as gr
 import torch
 
-from src.inference import GROUPS, discover, load_model, read_metadata, segment
+from src.inference import GROUPS, discover, load_model, read_metadata, segment, prepare_gpu, segment_on_gpu
 
 
 ROOT = Path(__file__).resolve().parent
@@ -57,6 +57,7 @@ def select_cpu():
 def select_gpu(key):
     if not model_settings(key)[1]:
         return 'cpu', gr.update(variant='primary'), gr.update(variant='secondary', interactive=False)
+    prepare_gpu(discover(MODEL_DIR)[key])
     return 'cuda', gr.update(variant='secondary'), gr.update(variant='primary')
 
 
@@ -81,8 +82,12 @@ def predict(image, key, device='cpu', threshold=None):
     if path is None:
         raise gr.Error("Hãy thêm model vào thư mục và bấm Quét lại.")
     try:
-        model = load_model(path, device)
-        original, overlay, mask, elapsed_ms = segment(image, model, threshold)
+        if device == 'cuda':
+            model, result = segment_on_gpu(image, path, threshold)
+            original, overlay, mask, elapsed_ms = result
+        else:
+            model = load_model(path, device)
+            original, overlay, mask, elapsed_ms = segment(image, model, threshold)
     except Exception as exc:
         print(f"{path.name}: {type(exc).__name__}: {exc}", flush=True)
         if isinstance(exc, ValueError):
@@ -152,7 +157,7 @@ with gr.Blocks(title=TITLE, analytics_enabled=False, delete_cache=(900, 1800)) a
     model.change(configure_model, [model, device], [threshold, device, cpu, gpu], queue=False)
     cpu.click(select_cpu, outputs=[device, cpu, gpu], queue=False).then(
         clear_result, [image, model], results, queue=False)
-    gpu.click(select_gpu, model, [device, cpu, gpu], queue=False).then(
+    gpu.click(select_gpu, model, [device, cpu, gpu], concurrency_limit=1).then(
         clear_result, [image, model], results, queue=False)
     threshold.input(clear_result, [image, model], results, queue=False)
     refresh.click(rescan, model, [model, model_status], queue=False)
