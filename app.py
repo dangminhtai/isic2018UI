@@ -7,6 +7,7 @@ import gradio as gr
 import torch
 
 from src.inference import GROUPS, discover, load_model, read_metadata, segment, prepare_gpu, segment_on_gpu
+from src.model_download import ensure_deeplab_checkpoint
 
 
 ROOT = Path(__file__).resolve().parent
@@ -107,6 +108,7 @@ def predict(image, key, device='cpu', threshold=None):
     return (original, overlay), mask, status, link
 
 
+ensure_deeplab_checkpoint(MODEL_DIR)
 choices = model_choices()
 initial_key = choices[0][1] if choices else None
 initial_threshold, gpu_ready = model_settings(initial_key)

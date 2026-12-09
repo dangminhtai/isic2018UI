@@ -16,7 +16,7 @@ from .architecture import build
 from .preprocessing import adaptive_preprocess
 
 
-GROUPS = {'origin': 'Model gốc', 'optimize': 'Model tối ưu'}
+GROUPS = {'origin': 'Model gốc', 'optimize': 'Model tối ưu', 'DeepLabV3Plus_ResNet50': 'DeepLabV3+ ResNet50 (B1b)'}
 EXTENSIONS = {'.pt', '.pth', '.ts', '.torchscript'}
 MEAN = np.array([.485, .456, .406], dtype=np.float32)
 STD = np.array([.229, .224, .225], dtype=np.float32)
@@ -140,10 +140,16 @@ def _load_model(path, file_version, sidecar, sidecar_version, requested_device):
             config = {}
         arch = metadata.get('arch', state.get('arch', config.get('arch', 'b3')))
         arch = {'EfficientNetB3UNet': 'b3', 'EfficientNetB0UNet': 'b0'}.get(arch, arch)
-        if arch not in {'b3', 'b0'}:
+        if arch not in {'b3', 'b0', 'deeplabv3plus_r50'}:
             raise ValueError(f'Chưa hỗ trợ kiến trúc {arch}. Hãy export TorchScript.')
         recipe = metadata.get('recipe', state.get('recipe', []))
-        model = build(arch, recipe)
+        extra = {}
+        if arch == 'deeplabv3plus_r50':
+            extra = {
+                'encoder_output_stride': metadata.get('encoder_output_stride', 16),
+                'decoder_atrous_rates': metadata.get('decoder_atrous_rates', [12, 24, 36]),
+            }
+        model = build(arch, recipe, **extra)
         try:
             model.load_state_dict(weights, strict=True)
         except RuntimeError as exc:
