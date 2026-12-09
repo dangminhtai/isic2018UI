@@ -74,3 +74,17 @@ Latency `20,54 ms` trong `result.json` được đo với FP16 trên GPU Tesla T
 ## Hugging Face Spaces
 
 Tạo Space dùng Gradio SDK rồi đưa source và file model được phép công bố lên Space. README đã khai báo `app.py` và phiên bản Gradio. Bộ source được kiểm tra local, chưa được triển khai lên một Space. Dùng ảnh minh họa được phép chia sẻ cho demo nghiên cứu.
+
+## DeepLabV3+ ResNet50 (B1b) — additional model
+
+The existing EfficientNet U-Net interface remains unchanged. A new dropdown choice
+**DeepLabV3+ ResNet50 (B1b)** is now available when the model checkpoint is present.
+
+- Weights: [Google Drive checkpoint](https://drive.google.com/file/d/1wFlgQmS8qwqlPXopZRvxHiSiMeSGj17r/view) (`B1b_DeepLabV3Plus_ResNet50_seed42_best.pth`; about 107 MB).
+- At startup the app attempts to download missing B1b weights with `gdown`, verifies the SHA256 hash, and places them in `model/DeepLabV3Plus_ResNet50/`. If Google Drive permissions block download, the app still launches with the existing models.
+- To install the model manually: download that exact `.pth` file into `model/DeepLabV3Plus_ResNet50/`, keep its `config.json` next to it, restart the app (or click **Quét lại**). Set `DEEPLAB_AUTO_DOWNLOAD=0` if automatic download is unwanted.
+- This checkpoint contains `model_state_dict`, `epoch=24` and `val_dsc=0.9073448389665474`. It is loaded using `segmentation-models-pytorch==0.5.0` with `strict=True`. No pretrained weights are downloaded separately.
+- The checkpoint does **not** store training preprocessing, output stride, atrous rates, or calibrated threshold. The sidecar assumes `256x256`, ImageNet normalization without adaptive cleaning, output logits, output stride 16, atrous rates (12,24,36) and threshold 0.5. These must be confirmed against the original **B1b training notebook** to claim identical inference results. Wrong atrous rates can change predictions even if `strict=True` succeeds.
+- The 107 MB checkpoint is intentionally not committed to GitHub (the normal GitHub file limit is 100 MB). The SHA256 check prevents loading unexpected Drive content.
+
+After starting the app, choose **DeepLabV3+ ResNet50 (B1b) · B1b_DeepLabV3Plus_ResNet50_seed42_best.pth**. The original CPU/GPU controls, overlay, binary mask and download functions work the same way.
