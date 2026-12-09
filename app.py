@@ -18,7 +18,8 @@ EMPTY_STATUS = "Tải ảnh, chọn mô hình rồi bấm **Chạy phân đoạn
 
 def model_choices():
     return [
-        (f"{GROUPS.get(key.split('/')[0], path.parent.name)} · {path.name}", key)
+        ({'UNet_EfficientNetB3': 'UNet', 'DeepLabV3Plus_ResNet50': 'DepLabV3+'}.get(
+            key.split('/')[0], f"{GROUPS.get(key.split('/')[0], path.parent.name)} · {path.name}"), key)
         for key, path in discover(MODEL_DIR).items()
     ]
 

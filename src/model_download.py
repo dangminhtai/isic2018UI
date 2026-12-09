@@ -6,7 +6,7 @@ import os
 
 FILE_ID = "1wFlgQmS8qwqlPXopZRvxHiSiMeSGj17r"
 EXPECTED_SHA256 = "e4360c1c2936f49ebd9a67d8f580800cc0c9ec8aa8bf9806e064d994c52eb084"
-RELATIVE_PATH = Path("DeepLabV3Plus_ResNet50") / "B1b_DeepLabV3Plus_ResNet50_seed42_best.pth"
+RELATIVE_PATH = Path("DeepLabV3Plus_ResNet50") / "model.pth"
 
 
 def _checksum(path):
