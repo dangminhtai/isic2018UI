@@ -1,0 +1,13 @@
+{
+  "arch": "deeplabv3plus_r50",
+  "image_size": 256,
+  "preprocess": "imagenet",
+  "output": "logits",
+  "threshold": 0.5,
+  "encoder_output_stride": 16,
+  "decoder_atrous_rates": [
+    12,
+    24,
+    36
+  ]
+}
