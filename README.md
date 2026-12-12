@@ -10,13 +10,13 @@ app_file: app.py
 
 ## Research Toolkit — nhánh phát triển
 
-App có thêm So sánh & Ground truth, Batch & Dataset, Benchmark, Phân tích model và Experiment dashboard. Không có tab Design system. Cài lại `requirements.txt` bằng Python của app rồi mở `run.bat`.
+App hỗ trợ So sánh & Ground truth, Batch & Dataset, Benchmark và Phân tích model. Cài lại `requirements.txt` bằng Python của app rồi mở `run.bat`.
 
 Ground truth phải một kênh 0/1 hoặc 0/255 cùng kích thước ảnh. Hai mask rỗng: Dice/IoU=1; tỷ số có mẫu số bằng 0 là null. Boundary IoU dùng dải trong biên 2px, HD95 là khoảng cách Euclidean pixel; null nếu chỉ một mask rỗng. Probability nội suy để xem, threshold áp dụng ở lưới model rồi resize mask nearest-neighbor.
 
 Batch nhận tối đa 500 ảnh và 500 MB sau giải nén; mỗi ảnh tối đa 20 megapixel. Ghép ID ISIC hoặc tên bỏ hậu tố `_segmentation`. ID trùng được báo lỗi, thiếu nhãn không tính metric; lỗi vẫn có trong báo cáo. Hủy giữ kết quả đã hoàn tất. Threshold sweep chỉ dành cho validation.
 
-Artifact và lịch sử lưu local ở `~/.isic2018ui/runs` (đổi bằng `ISIC_RUN_DIR`), không nằm trong Git. Có thể xóa run đã xuất để giải phóng đĩa; chưa tự dọn để tránh mất experiment. Chỉ dùng local, chưa có phân quyền đa người dùng. PDF có bảng/cấu hình/biểu đồ và ảnh nếu có; dùng ASCII escape cho Unicode chưa có font. CSV/JSON giữ Unicode.
+Tệp kết quả lưu trên máy chạy app trong `~/.isic2018ui/runs` (đổi bằng `ISIC_RUN_DIR`). Có thể xóa các thư mục kết quả đã xuất để giải phóng dung lượng. CSV và JSON giữ nguyên chữ tiếng Việt.
 
 Benchmark batch=1, forward tách khỏi segment wall time (chưa gồm upload/render). RSS là snapshot, VRAM peak allocated; FLOPs profiler chỉ toán tử hỗ trợ, MACs xấp xỉ FLOPs/2. Không so sánh các điều kiện khác nhau như cùng điều kiện.
 

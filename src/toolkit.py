@@ -154,42 +154,6 @@ def download_copy(path):
     return str(target)
 
 
-def export_pdf(run_id):
-    """Generate a report only for a known local run, never arbitrary paths."""
-    from reportlab.pdfgen import canvas
-    from reportlab.lib.utils import ImageReader
-    folder = RUN_ROOT/run_id
-    if folder.parent != RUN_ROOT or not re.fullmatch(r'[A-Za-z0-9-]+',run_id):
-        raise ValueError('Run ID không hợp lệ.')
-    config=json.loads((folder/'config.json').read_text(encoding='utf-8'))
-    rows=json.loads((folder/'results.json').read_text(encoding='utf-8'))
-    import matplotlib
-    matplotlib.use('Agg')
-    from matplotlib.figure import Figure
-    fig=Figure(figsize=(7,3));ax=fig.subplots()
-    scores=[r['dice'] for r in rows if r.get('dice') is not None]
-    if scores:ax.hist(scores,bins=10);ax.set_xlabel('Dice');ax.set_ylabel('Samples')
-    else:ax.text(.5,.5,'No ground-truth metrics',ha='center')
-    chart=folder/'distribution.png';fig.savefig(chart)
-    output=folder/'report.pdf';pdf=canvas.Canvas(str(output))
-    pdf.setTitle('ISIC Research Report '+run_id)
-    y=800
-    def line(text):
-        nonlocal y
-        if y<60:pdf.showPage();y=800
-        pdf.setFont('Helvetica',9);pdf.drawString(35,y,str(text).encode('ascii','backslashreplace').decode()[:115]);y-=14
-    line('ISIC Research Report - research only, not for diagnosis');line(run_id)
-    for key,value in config.items():line(f'{key}: {value}')
-    line('Results (full precision and complete rows: results.csv/results.json)')
-    for row in rows:
-        line(' | '.join(f'{key}={row.get(key)}' for key in ['id','model','threshold','dice','iou','forward_ms','error']))
-    pdf.showPage();pdf.drawImage(str(chart),35,470,width=520,height=220,preserveAspectRatio=True)
-    images=list(folder.glob('images/*/*/overlay.png'))[:2]+list(folder.glob('*/overlay.png'))[:2]
-    for i,path in enumerate(images[:2]):pdf.drawImage(ImageReader(str(path)),35+i*265,180,width=250,height=240,preserveAspectRatio=True)
-    pdf.save()
-    return download_copy(output)
-
-
 def postprocess(mask, lcc=False, holes=False, minimum=0):
     binary = (np.asarray(mask)>0).astype(np.uint8)
     count, labels, stats, _ = cv2.connectedComponentsWithStats(binary,8)

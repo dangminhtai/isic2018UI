@@ -10,4 +10,3 @@ gdown>=5.2,<6
 scipy>=1.13,<2
 psutil>=5.9,<8
 matplotlib>=3.8,<4
-reportlab>=4,<5
