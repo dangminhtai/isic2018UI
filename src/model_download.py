@@ -25,13 +25,16 @@ def ensure_deeplab_checkpoint(model_dir):
     """
     target = Path(model_dir) / RELATIVE_PATH
     if target.is_file():
+        if _checksum(target) != EXPECTED_SHA256:
+            print('DeepLabV3+ checkpoint checksum mismatch; replace the local file.', flush=True)
+            return None
         return target
     if os.environ.get("DEEPLAB_AUTO_DOWNLOAD", "1").lower() in {"0", "false", "no"}:
         return None
 
-    target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_suffix(".pth.part")
     try:
+        target.parent.mkdir(parents=True, exist_ok=True)
         import gdown
 
         print("Downloading DeepLabV3+ ResNet50 checkpoint from Google Drive...", flush=True)
@@ -52,4 +55,7 @@ def ensure_deeplab_checkpoint(model_dir):
         )
         return None
     finally:
-        temporary.unlink(missing_ok=True)
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass

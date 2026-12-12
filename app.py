@@ -8,6 +8,7 @@ import torch
 
 from src.inference import GROUPS, discover, load_model, read_metadata, segment, prepare_gpu, segment_on_gpu
 from src.model_download import ensure_deeplab_checkpoint
+from src.research_ui import mount
 
 
 ROOT = Path(__file__).resolve().parent
@@ -119,52 +120,55 @@ with gr.Blocks(title=TITLE, analytics_enabled=False, delete_cache=(900, 1800)) a
         '<h1>Phân đoạn tổn thương da</h1></div></header>',
         elem_id="app-header",
     )
-    with gr.Column(elem_id="workspace"):
-        gr.HTML('<p class="project-label">DEMO NGHIÊN CỨU <span>·</span> ISIC 2018</p>')
-        with gr.Row(elem_id="work-grid"):
-            with gr.Column(scale=4, min_width=295, elem_classes=["work-card"]):
-                gr.Markdown("## Ảnh đầu vào")
-                image = gr.Image(
-                    sources=["upload"], type="pil", image_mode="RGB", format="png",
-                    label="Tải ảnh JPG hoặc PNG", height=318, buttons=["fullscreen"],
-                    elem_id="source-image",
-                )
-                model = gr.Dropdown(choices=choices, value=initial_key,
-                                    label="Mô hình", interactive=True)
-                with gr.Row(elem_classes=["scan-row"]):
-                    refresh = gr.Button("Quét lại", size="sm")
-                    model_status = gr.Markdown(f"Đã nhận {len(choices)} model." if choices
-                                               else "Thêm file model vào thư mục model hoặc thư mục con.")
-                device = gr.State('cpu')
-                with gr.Row(elem_id='device-controls'):
-                    cpu = gr.Button('CPU', variant='primary', size='sm')
-                    gpu = gr.Button('GPU', variant='secondary', size='sm', interactive=gpu_ready)
-                threshold = gr.Slider(0, 1, value=initial_threshold, step=.01, precision=2,
-                                      label='Ngưỡng phân đoạn', interactive=True, elem_id='threshold-control')
-                run = gr.Button("Chạy phân đoạn", variant="primary", elem_id="run-button")
-            with gr.Column(scale=7, min_width=345, elem_classes=["work-card"]):
-                gr.Markdown("## Kết quả phân đoạn")
-                with gr.Tab("Ảnh phủ mask"):
-                    comparison = gr.ImageSlider(label="Trái: ảnh gốc  ·  Phải: ảnh phủ mask",
-                                                height=400, format="png", interactive=False)
-                with gr.Tab("Mask nhị phân"):
-                    binary = gr.Image(label="Mask nhị phân", height=400, format="png", interactive=False)
-                with gr.Row(elem_classes=["result-row"]):
-                    stats = gr.Markdown(EMPTY_STATUS, elem_id="result-status")
-                    download = gr.HTML(elem_id="mask-download-slot")
-        gr.HTML('<p class="research-note">Dùng cho nghiên cứu và minh họa.</p>')
-    results = [comparison, binary, stats, download]
-    run.click(predict, [image, model, device, threshold], results, concurrency_limit=1)
-    image.input(clear_result, [image, model], results, queue=False)
-    model.input(clear_result, [image, model], results, queue=False)
-    model.change(configure_model, [model, device], [threshold, device, cpu, gpu], queue=False)
-    cpu.click(select_cpu, outputs=[device, cpu, gpu], queue=False).then(
-        clear_result, [image, model], results, queue=False)
-    gpu.click(select_gpu, model, [device, cpu, gpu], concurrency_limit=1).then(
-        clear_result, [image, model], results, queue=False)
-    threshold.input(clear_result, [image, model], results, queue=False)
-    refresh.click(rescan, model, [model, model_status], queue=False)
-    demo.load(rescan, model, [model, model_status], queue=False)
+    with gr.Tabs(elem_id='research-tabs', overflow_behavior='wrap'):
+        with gr.Tab('Ảnh đơn'):
+            with gr.Column(elem_id="workspace"):
+                gr.HTML('<p class="project-label">DEMO NGHIÊN CỨU <span>·</span> ISIC 2018</p>')
+                with gr.Row(elem_id="work-grid"):
+                    with gr.Column(scale=4, min_width=295, elem_classes=["work-card"]):
+                        gr.Markdown("## Ảnh đầu vào")
+                        image = gr.Image(
+                            sources=["upload"], type="pil", image_mode="RGB", format="png",
+                            label="Tải ảnh JPG hoặc PNG", height=318, buttons=["fullscreen"],
+                            elem_id="source-image",
+                        )
+                        model = gr.Dropdown(choices=choices, value=initial_key,
+                                            label="Mô hình", interactive=True)
+                        with gr.Row(elem_classes=["scan-row"]):
+                            refresh = gr.Button("Quét lại", size="sm")
+                            model_status = gr.Markdown(f"Đã nhận {len(choices)} model." if choices
+                                                       else "Thêm file model vào thư mục model hoặc thư mục con.")
+                        device = gr.State('cpu')
+                        with gr.Row(elem_id='device-controls'):
+                            cpu = gr.Button('CPU', variant='primary', size='sm')
+                            gpu = gr.Button('GPU', variant='secondary', size='sm', interactive=gpu_ready)
+                        threshold = gr.Slider(0, 1, value=initial_threshold, step=.01, precision=2,
+                                              label='Ngưỡng phân đoạn', interactive=True, elem_id='threshold-control')
+                        run = gr.Button("Chạy phân đoạn", variant="primary", elem_id="run-button")
+                    with gr.Column(scale=7, min_width=345, elem_classes=["work-card"]):
+                        gr.Markdown("## Kết quả phân đoạn")
+                        with gr.Tab("Ảnh phủ mask"):
+                            comparison = gr.ImageSlider(label="Trái: ảnh gốc  ·  Phải: ảnh phủ mask",
+                                                        height=400, format="png", interactive=False)
+                        with gr.Tab("Mask nhị phân"):
+                            binary = gr.Image(label="Mask nhị phân", height=400, format="png", interactive=False)
+                        with gr.Row(elem_classes=["result-row"]):
+                            stats = gr.Markdown(EMPTY_STATUS, elem_id="result-status")
+                            download = gr.HTML(elem_id="mask-download-slot")
+                gr.HTML('<p class="research-note">Dùng cho nghiên cứu và minh họa. Không dùng để chẩn đoán bệnh.</p>')
+            results = [comparison, binary, stats, download]
+            run.click(predict, [image, model, device, threshold], results, concurrency_limit=1)
+            image.input(clear_result, [image, model], results, queue=False)
+            model.input(clear_result, [image, model], results, queue=False)
+            model.change(configure_model, [model, device], [threshold, device, cpu, gpu], queue=False)
+            cpu.click(select_cpu, outputs=[device, cpu, gpu], queue=False).then(
+                clear_result, [image, model], results, queue=False)
+            gpu.click(select_gpu, model, [device, cpu, gpu], concurrency_limit=1).then(
+                clear_result, [image, model], results, queue=False)
+            threshold.input(clear_result, [image, model], results, queue=False)
+            refresh.click(rescan, model, [model, model_status], queue=False)
+            demo.load(rescan, model, [model, model_status], queue=False)
+        mount(MODEL_DIR, choices)
 
 if __name__ == "__main__":
     torch.set_num_threads(max(1, int(os.environ.get("TORCH_THREADS", "2"))))

@@ -79,6 +79,10 @@ def torchscript_file(path):
 
 
 def checkpoint_weights(path):
+    if path.parent.name == 'DeepLabV3Plus_ResNet50':
+        from .model_download import _checksum, EXPECTED_SHA256
+        if _checksum(path) != EXPECTED_SHA256:
+            raise ValueError('DeepLab checkpoint không khớp SHA-256 đã xác nhận.')
     # The original Colab checkpoint includes NumPy's RNG state and its uint32 array.
     reconstruct = np._core.multiarray._reconstruct
     allowed = [
@@ -202,7 +206,7 @@ def prepare_image(rgb, size, preprocess):
 
 
 @torch.inference_mode()
-def segment(image, model, threshold=None):
+def segment(image, model, threshold=None, return_probability=False):
     threshold = model.threshold if threshold is None else float(threshold)
     if not 0 <= threshold <= 1:
         raise ValueError('Ngưỡng phải nằm trong khoảng từ 0 đến 1.')
@@ -223,11 +227,15 @@ def segment(image, model, threshold=None):
     if not torch.isfinite(output).all():
         raise ValueError('Model trả về giá trị NaN hoặc Inf.')
     probs = output.float().sigmoid() if model.output == 'logits' else output.float()
-    mask = (probs[0, 0].cpu().numpy() >= threshold).astype(np.uint8) * 255
+    probability = probs[0, 0].cpu().numpy()
+    mask = (probability >= threshold).astype(np.uint8) * 255
     mask = cv2.resize(mask, original.size, interpolation=cv2.INTER_NEAREST)
     selected = mask > 0
     overlay = rgb.copy()
     overlay[selected] = (.58 * rgb[selected] + .42 * np.array([21, 193, 171])).round().astype(np.uint8)
     outline = cv2.morphologyEx(mask, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
     overlay[outline > 0] = [21, 237, 219]
-    return original, Image.fromarray(overlay), Image.fromarray(mask), elapsed_ms
+    result = original, Image.fromarray(overlay), Image.fromarray(mask), elapsed_ms
+    if return_probability:
+        return (*result, probability)
+    return result

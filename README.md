@@ -8,6 +8,20 @@ app_file: app.py
 
 # Demo phân đoạn tổn thương da
 
+## Research Toolkit — nhánh phát triển
+
+App có thêm So sánh & Ground truth, Batch & Dataset, Benchmark, Phân tích model và Experiment dashboard. Không có tab Design system. Cài lại `requirements.txt` bằng Python của app rồi mở `run.bat`.
+
+Ground truth phải một kênh 0/1 hoặc 0/255 cùng kích thước ảnh. Hai mask rỗng: Dice/IoU=1; tỷ số có mẫu số bằng 0 là null. Boundary IoU dùng dải trong biên 2px, HD95 là khoảng cách Euclidean pixel; null nếu chỉ một mask rỗng. Probability nội suy để xem, threshold áp dụng ở lưới model rồi resize mask nearest-neighbor.
+
+Batch nhận tối đa 500 ảnh và 500 MB sau giải nén; mỗi ảnh tối đa 20 megapixel. Ghép ID ISIC hoặc tên bỏ hậu tố `_segmentation`. ID trùng được báo lỗi, thiếu nhãn không tính metric; lỗi vẫn có trong báo cáo. Hủy giữ kết quả đã hoàn tất. Threshold sweep chỉ dành cho validation.
+
+Artifact và lịch sử lưu local ở `~/.isic2018ui/runs` (đổi bằng `ISIC_RUN_DIR`), không nằm trong Git. Có thể xóa run đã xuất để giải phóng đĩa; chưa tự dọn để tránh mất experiment. Chỉ dùng local, chưa có phân quyền đa người dùng. PDF có bảng/cấu hình/biểu đồ và ảnh nếu có; dùng ASCII escape cho Unicode chưa có font. CSV/JSON giữ Unicode.
+
+Benchmark batch=1, forward tách khỏi segment wall time (chưa gồm upload/render). RSS là snapshot, VRAM peak allocated; FLOPs profiler chỉ toán tử hỗ trợ, MACs xấp xỉ FLOPs/2. Không so sánh các điều kiện khác nhau như cùng điều kiện.
+
+Test: chạy `python -m unittest discover -s tests -v` bằng Python của app. Tiến độ: [plan.md](plan.md). Chưa đối chiếu preprocessing DeepLab với notebook B1b hoặc đánh giá lại validation. Công cụ không dùng để chẩn đoán.
+
 App Gradio chạy inference với U-Net EfficientNet-B3 của notebook ISIC 2018. Người dùng chọn CPU hoặc GPU bằng hai nút; mặc định CPU, GPU bị mờ khi PyTorch chưa nhận CUDA hoặc cấu hình model chỉ hỗ trợ CPU. Thanh ngưỡng 0–1 lấy mặc định từ config của model và có thể chỉnh trước khi chạy. Bấm chạy khi chưa tải ảnh không phát thông báo lỗi. Giao diện cho tải ảnh, kéo so sánh ảnh gốc với ảnh phủ mask và tải mask nhị phân PNG đúng kích thước ảnh gốc. Thời gian hiển thị đo riêng forward trên thiết bị đang dùng, có đồng bộ CUDA để tính cả thời gian GPU thực thi. Dung lượng hiển thị là kích thước file trên đĩa.
 
 ## Chạy trên Windows PowerShell
